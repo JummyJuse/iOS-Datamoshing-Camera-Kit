@@ -146,7 +146,13 @@
     if(atomic_exchange(&_pending,true))return;
     CVPixelBufferRef src=CMSampleBufferGetImageBuffer(sample), result=NULL;
     BOOL active=atomic_load(&_held)||atomic_load(&_latched);
-    if(atomic_exchange(&_reset,false)||(!active&&_engine.previous))mosh_free(&_engine);
+    if(atomic_exchange(&_reset,false))mosh_free(&_engine);
+    // Keep the last clean frame ready so the trigger freezes the exact pre-motion image.
+    if(src&&!active&&CVPixelBufferLockBaseAddress(src,kCVPixelBufferLock_ReadOnly)==kCVReturnSuccess){
+        mosh_prime(&_engine,(unsigned)CVPixelBufferGetWidth(src),(unsigned)CVPixelBufferGetHeight(src),4,
+                   CVPixelBufferGetBaseAddress(src),CVPixelBufferGetBytesPerRow(src),NULL,0);
+        CVPixelBufferUnlockBaseAddress(src,kCVPixelBufferLock_ReadOnly);
+    }
     if(src&&active){
         size_t w=CVPixelBufferGetWidth(src),h=CVPixelBufferGetHeight(src);
         if(CVPixelBufferCreate(kCFAllocatorDefault,w,h,kCVPixelFormatType_32BGRA,NULL,&result)==kCVReturnSuccess){
